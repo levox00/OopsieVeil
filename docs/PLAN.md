@@ -29,13 +29,13 @@ Die [CLI](../README.md) prüft synthetische Eingaben einschließlich geteilter U
 
 Ganze Eingabe und alle Blockteilungen ergeben dieselbe Ausgabe. Kein sichtbarer Zwischenstand verrät einen synthetischen Treffer. Zufalls-, Fuzz- und Lasttests prüfen Unicode, Abbrüche, Parallelität und feste Speichergrenzen. Diagnoseartefakte bleiben frei von Originalwerten.
 
-## 3 · Windows-Inventar — offen
+## 3 · Windows-Inventar — App-Katalog angebunden
 
-Getrennte Quellen für Startmenü, Registry, Pakete und Prozesse hinter austauschbaren Schnittstellen anlegen. Mit Testinventaren beginnen. Danach nur gezielt die Quellen der Supportmatrix prüfen.
+Die App-Auswahl liest Windows AppsFolder im Hintergrund aus, gruppiert nach Shell-Kennung und lädt die Symbole in Blöcken. Ergänzende Quellen für Registry und laufende Prozesse sind offen. Mit Testinventaren beginnen. Danach nur gezielt die Quellen der Supportmatrix prüfen.
 
 **Abnahmekriterium**
 
-Doppelte Einträge werden nachvollziehbar zugeordnet. Gleichnamige Programme, fehlende Icons, veraltete PIDs und gesperrte Metadaten lösen keine fehlerhafte Aktivierung aus. Neue Einträge sind ausgeschaltet.
+Doppelte Einträge werden nachvollziehbar zugeordnet. Gleichnamige Programme, fehlende Icons, veraltete PIDs und gesperrte Metadaten lösen keine fehlerhafte Aktivierung aus. Alle sieben Kategorien sind standardmäßig ausgewählt. Die Aktivierung eines externen Adapters erfordert eine eigene Integration.
 
 ## 4 · Unterstützte Sitzungen — DLL-Testhost geprüft
 
@@ -45,7 +45,7 @@ Zuerst einen synthetischen Ausgabestrom mit einem begrenzten Terminalmodus prüf
 
 Status und Ausgabe stimmen bei Neuzeichnen, Zielwechsel, Rückstau, Verbindungsabbruch und Neustart überein. Ungeprüfte Modi melden keine aktive Abdeckung. Ausgehende Anfragen und externe Logs bleiben getrennt.
 
-## 5 · Rune-Oberfläche und Profile — Testansicht geprüft, Profile offen
+## 5 · Rune-Oberfläche und Profile — App-Auswahl und Testlabor vorhanden, Profile offen
 
 Dashboard, Anwendungen, Regeln, Profile, Stream Check, Ereignisse und Einstellungen mit echten Kernzuständen verbinden. Streaming, Entwicklung, maximale lokale Privatsphäre und eigene Profile getrennt verwalten.
 

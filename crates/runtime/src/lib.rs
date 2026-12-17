@@ -1,4 +1,4 @@
-//! Explicit opt-in renderer for synthetic, single-value fields.
+//! Explicit opt-in renderer for typed, single-value fields.
 use oopsieveil_detect::{Field, Kind, classify};
 use oopsieveil_redact::render_field;
 use veil_bridge::{ABI, Packet, Request};
@@ -13,6 +13,22 @@ pub extern "C" fn veil_render_v1(req: Request) -> Packet {
     std::panic::catch_unwind(|| render(req))
         .ok()
         .flatten()
+        .unwrap_or(Packet::ERROR)
+}
+
+/// Explicit, in-process host integration. No inspection of other applications.
+/// Only a known category with an explicit opt-out may pass its input through.
+#[unsafe(no_mangle)]
+pub extern "C" fn veil_filter_v1(req: Request, rules: u8) -> Packet {
+    if req.category >= veil_bridge::NAMES.len() as u32 || req.mode > 2 {
+        return Packet::ERROR;
+    }
+    if veil_bridge::hides(rules, req.category) {
+        return veil_render_v1(req);
+    }
+    req.value
+        .read()
+        .and_then(Packet::new)
         .unwrap_or(Packet::ERROR)
 }
 
@@ -36,23 +52,34 @@ fn render(req: Request) -> Option<Packet> {
         return None;
     }
     let fallback = || render_field(&field, value);
-    let n = req.seed;
+    let alias = |n: u64| match kind {
+        Kind::Email => format!("demo-{:08x}@example.invalid", n as u32),
+        Kind::Password => format!("Demo-{:06X}-Only!", n & 0xffffff),
+        Kind::Ipv4 => format!("198.51.100.{}", 1 + n % 254),
+        Kind::Ipv6 => format!("2001:db8:ffff::{:x}", n as u16),
+        Kind::Wallet => format!("0xDEMO-{:016X}-INVALID", n),
+        Kind::Mac => format!(
+            "02:00:00:{:02X}:{:02X}:{:02X}",
+            (n >> 16) as u8,
+            (n >> 8) as u8,
+            n as u8
+        ),
+        Kind::Uuid => format!("00000000-0000-4000-8000-{:012x}", n & 0xffffffffffff),
+    };
     let mut result = match req.mode {
         0 => fallback(),
-        1 => match kind {
-            Kind::Email => format!("demo-{:08x}@example.invalid", n as u32),
-            Kind::Password => format!("[DEMO-PASSWORT-{:06X}]", n & 0xffffff),
-            Kind::Ipv4 => format!("198.51.100.{}", 1 + n % 254),
-            Kind::Ipv6 => format!("2001:db8:ffff::{:x}", n as u16),
-            Kind::Wallet => format!("0xDEMO-{:016X}-INVALID", n),
-            Kind::Mac => format!(
-                "02:00:00:{:02X}:{:02X}:{:02X}",
-                (n >> 16) as u8,
-                (n >> 8) as u8,
-                n as u8
-            ),
-            Kind::Uuid => format!("00000000-0000-4000-8000-{:012x}", n & 0xffffffffffff),
-        },
+        1 => {
+            let first = alias(req.seed);
+            if !value.is_empty() && first.contains(value) {
+                let other = alias(req.seed.wrapping_add(1));
+                if other.contains(value) {
+                    return None;
+                }
+                other
+            } else {
+                first
+            }
+        }
         2 => {
             let alias = req.custom.read()?.trim();
             if alias.is_empty() || alias.chars().count() > 32 {
@@ -82,6 +109,42 @@ fn render(req: Request) -> Option<Packet> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_explicit_exceptions_pass_through() {
+        let request = Request {
+            category: 1,
+            mode: 0,
+            seed: 0,
+            value: Packet::new("synthetic-only").unwrap(),
+            custom: Packet::ERROR,
+        };
+        for mask in 0..=u8::MAX {
+            let expected = if mask & 0x82 == 0x82 {
+                "[PASSWORD REDACTED]"
+            } else {
+                "synthetic-only"
+            };
+            assert_eq!(veil_filter_v1(request, mask).read(), Some(expected));
+        }
+        let unknown = Request {
+            category: 99,
+            ..request
+        };
+        assert_eq!(veil_filter_v1(unknown, 0).read(), Some(""));
+    }
+
+    #[test]
+    fn replacement_collision_uses_another_alias() {
+        let request = Request {
+            category: 2,
+            mode: 1,
+            seed: 0,
+            value: Packet::new("198.51.100.1").unwrap(),
+            custom: Packet::ERROR,
+        };
+        assert_eq!(veil_filter_v1(request, 255).read(), Some("198.51.100.2"));
+    }
+
     #[test]
     fn modes_and_invalid_requests() {
         for (i, sample) in [

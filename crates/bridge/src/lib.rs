@@ -2,9 +2,7 @@
 #![forbid(unsafe_code)]
 
 pub const ABI: u32 = 1;
-pub const NAMES: [&str; 7] = [
-    "E-Mail", "Passwort", "IPv4", "IPv6", "Wallet", "MAC", "UUID",
-];
+pub const NAMES: [&str; 7] = ["Email", "Password", "IPv4", "IPv6", "Wallet", "MAC", "UUID"];
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -41,3 +39,18 @@ pub struct Request {
 
 pub type Version = extern "C" fn() -> u32;
 pub type Render = extern "C" fn(Request) -> Packet;
+
+/// High bit enables this app. Low seven bits select which fields to hide.
+/// Start with each app off, with all categories preselected. Toggling the
+/// app changes only ENABLED and preserves the user's category choices.
+pub const ENABLED: u8 = 0x80;
+pub const HIDE_ALL: u8 = 0x7f;
+pub const DEFAULT_RULES: u8 = HIDE_ALL;
+pub const REPLACE_ALL: u8 = ENABLED | HIDE_ALL;
+
+pub fn hides(rules: u8, category: u32) -> bool {
+    category < NAMES.len() as u32 && rules & ENABLED != 0 && rules & (1 << category) != 0
+}
+
+/// Optional v1 extension. A host supplies one app's policy and one typed field.
+pub type Filter = extern "C" fn(Request, u8) -> Packet;

@@ -1,70 +1,117 @@
+**English · [Deutsch](README.de.md)** · [Original README and interface](README.legacy.md)
+
 <p align="center">
   <img src="desktop/assets/oopsieveil.svg" width="84" height="84" alt="">
 </p>
 
 # OopsieVeil
 
-Wie sieht eine Bildschirmdemo aus, wenn E-Mail-Adressen, Passwörter oder Gerätekennungen durch Testwerte ersetzt werden? Mit OopsieVeil kannst du drei Varianten direkt vergleichen. Wähle je Feld einen Platzhalter, einen zufälligen Alias oder einen eigenen Wert.
+OopsieVeil is a Windows app for showing selected data during a demo. Pick a window or a local text file, then choose how to replace email addresses, passwords, IPv4 and IPv6 addresses, wallets, MAC addresses and UUIDs. The app builds a separate view of the fields it recognizes.
 
-**Lokaler Prototyp für Windows.** Die Maskierung gilt nur für die Vorschau. Andere Anwendungen, dein Bildschirm und OBS-Aufnahmen bleiben unverändert. Verwende ausschließlich erfundene Daten.
+> [!IMPORTANT]
+> **Share only OopsieVeil Share · Live.** Your original app stays unchanged. Screenshots of that app, direct window sharing and full-desktop recordings can still show the original values. Check the recipient's view with invented data first.
 
-![OopsieVeil unter Windows mit geladenem Testmodul und sieben maskierten Feldern](docs/media/testlabor.png)
+[Build on Windows](#build-on-windows) · [Try Notepad](#try-notepad) · [Choose replacements](#choose-replacements) · [Browser demo](demos/index.html)
 
-## Schnell ausprobieren
+![The Editor profile with all seven categories enabled and a separate mode button for each](docs/media/editor-source.png)
 
-| Einstieg | Was du ausprobieren kannst |
-| --- | --- |
-| [Browser-Demo](demos/index.html) | Lade das Repository herunter und öffne `demos/index.html` lokal. Teste Formulare, Benachrichtigungen und Freitext. Links bleibt der Ausgangstext sichtbar. Die Seite arbeitet mit eigenen JavaScript-Regeln. |
-| [Windows-Testlabor](docs/DUMMY.md) | Lade die mitgelieferte Rust-DLL per Klick. Wechsle zwischen den drei Modi für E-Mail, Passwort, IPv4, IPv6, Wallet, MAC und UUID. |
-| [Rust-CLI](crates/cli/src/main.rs) | Prüfe, wie ein in mehrere Blöcke aufgeteilter Text beim Zusammenfügen maskiert wird. Die Demo nimmt ausschließlich eingebaute Beispiele an. |
+## Build on Windows
 
-## Windows-App bauen
+Use Rust for Windows x64 MSVC, Visual Studio C++ Build Tools and the Windows SDK. The first desktop build needs access to GitHub and crates.io. The [desktop workspace](desktop/Cargo.toml) pins [Rune to a specific revision](docs/RUNE_PIN.md). The root workspace uses local crates.
 
-Getestet mit Rust 1.100.1 für Windows x64 MSVC, Visual Studio C++ Build Tools und Windows SDK. Für den ersten Desktop-Build braucht Cargo Zugriff auf GitHub und crates.io. Der Haupt-Workspace verwendet ausschließlich lokale Crates. Der [separate Desktop-Workspace](desktop/Cargo.toml) bindet Rune über einen [festen Commit](docs/RUNE_PIN.md) ein.
-
-Im Projektverzeichnis in PowerShell ausführen.
+Run these commands in PowerShell from the repository root.
 
 ```powershell
 cargo build --locked -p veil-runtime --target-dir target
 cargo build --locked --manifest-path desktop/Cargo.toml --target-dir target
-.\target\debug\veil-dummy.exe
+.\target\debug\oopsieveil.exe
 ```
 
-Die App startet mit ausgeschalteter DLL. Wähle **DLL laden** und danach beispielsweise **Eigener Wert** in der UUID-Zeile. **Neu würfeln** aktualisiert die Zufallswerte. **DLL entladen** beendet die Vorschau. Einstellungen gelten für die laufende Sitzung.
+Keep `oopsieveil.exe`, `veil-dummy.exe` and `veil_runtime.dll` together in the same trusted build directory. If the DLL does not load, check that both builds used the same target directory. The Windows UI and CLI use English. Windows supplies localized app names and system dialogs.
 
-Die EXE und `veil_runtime.dll` gehören in denselben vertrauenswürdigen Build-Ordner. Lade keine fremden DLLs dazu. Bei einem Ladefehler prüfe zuerst, ob beide Builds dasselbe Zielverzeichnis verwenden.
+## Try Notepad
 
-## CLI und Tests
+1. Open [Notepad.txt](demos/Notepad.txt) in Notepad and save a local copy. Use the sample values.
+2. In OopsieVeil, search for **Notepad** or **Editor**, turn on the profile and click **…**. Use **Other window** if the program is missing. **No source** means the rules are ready but nothing is connected.
+3. Choose **Watch file** or drop the copy on the source buttons. Change the sample email and save. In **Random** mode, look for a new alias in **OopsieVeil Share · Live**. The profile itself continues to show examples.
+4. To test unsaved changes, click **Stop**, then **Pick window**. Choose the correct window in the [Windows picker](https://learn.microsoft.com/en-us/windows/apps/develop/media-authoring-processing/screen-capture). The profile name does not restrict your selection. Use large text for the first test.
+5. Check the output below before starting a call. Closing the live view, stopping the source or changing the active rules disconnects it. A restart also leaves sources disconnected.
+
+![Share view showing seven replacement values read from the sample file](docs/media/live-output.png)
+
+### What the audience sees
+
+The live view contains up to 64 distinct recognized fields. It omits the window image, title, file path and surrounding text. [Windows OCR](https://learn.microsoft.com/en-us/uwp/api/windows.media.ocr.ocrengine) can miss or misread values. Protected windows and missing OCR languages may prevent recognition. **Watch file** accepts local UTF-8 files up to 256 KiB with a `.txt`, `.md`, `.csv` or `.log` extension.
+
+If you turn off a category and select **Allow originals**, its original values may appear in orange. A line with a password hint produces at most a synthetic password example. The app does not read protected password controls. An unlabeled secret might resemble a different field. Never use real credentials for testing.
+
+### Antigravity and screenshots
+
+For the Antigravity app, [Google documents an account setting](https://antigravity.google/docs/settings/) called **Hide name and email**. Open global settings with **Ctrl + ,** and search for that name. If available, it can hide your name, email and profile photo on the greeting, settings and feedback screens. OopsieVeil shows a reminder in the profile. It does not change or verify that setting. Check a fresh screenshot before sharing. Addresses in documents and existing screenshots can still be visible.
+
+## Choose replacements
+
+Open **…** on a profile. In the **Email** row, click **Random ›** or the current mode. The switch beside it controls whether to replace that category. Keep it on to hide the original. Check **Sample output**, then choose **Save**.
+
+| Mode | Output |
+| --- | --- |
+| **Random** | The default. A recognized value keeps the same generated alias for the current connection. |
+| **Custom** | A public alias you supply. Password and wallet aliases accept 1–20 ASCII letters, digits or hyphens and get a demo marker. Other aliases allow up to 32 characters and 127 UTF-8 bytes. |
+| **Placeholder** | A fixed label such as `[EMAIL REDACTED]`. |
+
+![Custom email replacement with a sample output of Sky](docs/media/replacement-mode.png)
+
+**Apply to all fields in this app** sets Random or Placeholder for all seven categories and removes existing custom aliases for that profile. The switches stay as they were. **Cancel** or **Esc** discards your draft. Reconnect after changing the active profile.
+
+## Manage profiles
+
+- Every app starts **off**, including the Lab and games. Click the icon, name, card or switch to enable one profile. All seven categories start selected. Turning a profile off and on preserves your choices.
+- **Search apps** filters the Windows catalog. **Customized** shows edited profiles. The picker starts with two columns and adapts from one to four. Refresh rescans the catalog. Portable programs may be missing. A letter stands in for an unavailable icon.
+- **What to replace → Replace all** selects every category without changing the app switch or replacement modes. **Esc** goes back or clears the search.
+- **Game?** is an estimate based on names, Windows identifiers and [shortcut targets](https://learn.microsoft.com/en-us/windows/win32/properties/props-system-link-targetparsingpath). **Enable all** skips potential games unless you choose **Include possible games**. **Disable all** includes games.
+- **Bulk actions** (**Manage** in a narrow window) applies to the whole loaded catalog, even during a search. Under **DLL links**, choose **All**, **Enabled** or **Disabled**, then **Remove links** or **Restore links**.
+- **Remove DLL link** stops using the runtime for that profile and keeps its settings. **Restore DLL link** restores the association without enabling a disabled app. The shared DLL remains on disk. OopsieVeil loads it in its own process. Enabling a profile does not start a program or capture a window.
+
+### Local settings
+
+The main app stores settings under `%LOCALAPPDATA%\OopsieVeil\` using hashed profile identifiers.
+
+| File | Contents |
+| --- | --- |
+| `apps-v2.json` | Activation, DLL associations and category switches. On first migration only the field choices carry over from `apps-v1.json`. The old file remains intact. |
+| `modes-v1.json` | Modes and **plain-text custom aliases**. Use invented values. The app does not write captured originals to this file. |
+
+## Test without connecting a source
+
+Enable **OopsieVeil Lab** and open **…**. **Share view** shows seven examples in **OopsieVeil Share**. Share only that window for this test.
+
+**Local view** shows editable inputs only when Windows confirms [capture exclusion](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowdisplayaffinity) for supported capture paths. Otherwise it shows the share output and locks editing. The password stays synthetic. Use **Apply to share**, then **Confirm originals** if exceptions are enabled. Changing Lab rules returns the output to samples. **Reset samples** also clears local edits.
+
+| Other entry points | How to try them |
+| --- | --- |
+| [Browser demo](demos/index.html) | Download the repo and open `demos/index.html` locally. Switch between **English** and **Deutsch** at the top. The offline demo runs its own JavaScript rules and keeps the original visible on the left. |
+| [Standalone Lab](docs/DUMMY.md) | Enable the Lab profile in the main app. Run `target/debug/veil-dummy.exe` and choose **Load DLL**. Use **Shuffle** for new random values or **Unload DLL** to stop. Standalone aliases and modes last for the session. |
+| [Rust CLI](crates/cli/src/main.rs) | Run the built-in example below to see how values split across input chunks are handled. The command accepts only built-in sample data. |
+
+## Rendering and tests
+
+The app uses Rune and native WebGPU through `wgpu` on DirectX 12. A [WGSL shader](desktop/src/veil.wgsl) draws the header waves. [Shared visuals](desktop/src/visual.rs) provide the palette, icons and fallback gradient. The top-right control pauses animation for the session. Reduced motion starts with a still background. The share and local views stay still.
+
+After building both Windows targets, run these checks from the repository root.
 
 ```powershell
 cargo run --locked --offline -- demo
 cargo test --locked --workspace
 cargo test --locked --manifest-path desktop/Cargo.toml --target-dir target
+.\target\debug\oopsieveil.exe --self-test
 .\target\debug\veil-dummy.exe --self-test
-$LASTEXITCODE
+.\target\debug\oopsieveil.exe --ocr-self-test docs/media/live-output.png email
 ```
 
-Der Selbsttest benötigt die beiden Windows-Builds von oben. Er läuft ohne Fenster und liefert bei Erfolg `0`. Die CLI zeigt unter anderem diese Ausgabe.
+The executable checks run without windows and return exit code `0` on success. The OCR check uses the example image and tests all three email modes. It does not capture your desktop. These checks do not verify a real meeting or recording.
 
-```text
-Kontakt [EMAIL REDACTED] fertig
-IPv4 [IPV4 REDACTED]
-IPv6 [IPV6 REDACTED]
-MAC [MAC REDACTED]
-UUID [UUID REDACTED]
-Kontrolle · Grüße aus dem Test.
-```
+The CLI preview buffers unfinished words. It replaces invalid UTF-8 and words over 320 bytes in full. Detection can hide harmless values or miss addresses in URLs. Wallet detection checks the 40-hex-digit EVM address format without verifying a checksum.
 
-### Geprüfter Stand vom 17.12.2026
+## Technical notes in German
 
-- 13 Rust-Tests im Hauptprojekt und zwei im Desktop-Workspace bestanden. Formatprüfung und Clippy mit Warnungen als Fehler bestanden in beiden Workspaces.
-- Der DLL-Selbsttest bestand alle 21 Kombinationen. Ohne DLL meldete der Testhost den erwarteten Fehler.
-- Headless-Tests prüften das App-Symbol, den Wechsel der Modi und die maskierten Werte im Rune-Elementbaum. Chromium meldete 35 von 35 bestandenen Regeltests für die HTML-Demo.
-
-### Grenzen
-
-Die Rust-Textvorschau puffert das letzte Wort bis zum Trennzeichen oder Eingabeende. Ungültiges UTF-8 und Wörter über 320 Byte ersetzt sie vollständig. Die Regeln können harmlose Werte verdecken oder Adressen in URLs übersehen. Wallet-Erkennung prüft das EVM-Format mit 40 Hex-Zeichen, keine Prüfsumme. Beliebige Passwörter ohne passenden Feldhinweis werden nicht zuverlässig erkannt. Terminal-Steuerfolgen, Aufnahmesoftware und externe Anfragen sind außerhalb des Testumfangs.
-
-## Weiterführende Dokumentation
-
-[Bedienung und DLL-Vertrag](docs/DUMMY.md) · [Architektur](docs/ARCHITECTURE.md) · [Bedrohungsmodell](docs/THREAT_MODEL.md) · [Unterstützte Oberflächen](docs/SUPPORT_MATRIX.md) · [Projektplan](docs/PLAN.md)
+[Lab and DLL contract](docs/DUMMY.md) · [Architecture](docs/ARCHITECTURE.md) · [Threat model](docs/THREAT_MODEL.md) · [Supported surfaces](docs/SUPPORT_MATRIX.md) · [Project plan](docs/PLAN.md)

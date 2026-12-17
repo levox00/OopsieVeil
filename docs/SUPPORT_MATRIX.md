@@ -2,11 +2,25 @@
 
 [Übersicht](../README.md) · [Architektur](ARCHITECTURE.md) · [Risiken](THREAT_MODEL.md)
 
-**Zielplattform** ist zunächst Windows 11 x64, MSVC, Standardbenutzer. Die lokalen Debug-Tests decken den eigenen Testhost ab. Es gibt keine Freigabe für eine bestimmte Windows-Version, Drittanwendung oder Aufnahmemethode. ARM64, andere Betriebssysteme und privilegierte Dienste gehören nicht zum ersten Testumfang.
+**Zielplattform** ist zunächst Windows 11 x64, MSVC, Standardbenutzer. Die lokalen Debug-Tests decken den eigenen Testhost, die Dateiquelle und OCR mit synthetischen Eingabebildern ab. Es gibt keine Freigabe für eine bestimmte Windows-Version, Drittanwendung oder Aufnahmemethode. ARM64, andere Betriebssysteme und privilegierte Dienste gehören nicht zum ersten Testumfang.
 
 ## Freigegebener lokaler Testhost
 
-Nur veil-dummy 0.1.0 mit veil_runtime.dll 0.1.0, ABI 1, Windows x64 MSVC aus demselben lokalen Build. Opt-in über Schaltfläche oder expliziten Integrationstest. [Prüfplan](DUMMY.md). Funktion noch unbestätigt.
+Die englische App-Auswahl verwendet die lokale DLL für die Vorschau. OopsieVeil Lab übernimmt seine eigenen gespeicherten Regeln nach **Load DLL**. Beide Programme erwarten ABI 1 mit dem Export `veil_filter_v1` aus demselben Build. Der Windows-Katalog liefert die App-Namen und Icons. Eine Katalogkarte ist ein Profil. Die eigentliche Quelle wird ausdrücklich ausgewählt. [Testbericht](DUMMY.md).
+
+## Quellen für echte Programme
+
+| Quelle | Arbeitsweise | Grenze |
+| --- | --- | --- |
+| Pick window | [Windows Graphics Capture](https://learn.microsoft.com/en-us/windows/apps/develop/media-authoring-processing/screen-capture) mit Systemauswahl, lokaler Windows-OCR und DLL | Die Wahl des richtigen Fensters liegt beim Nutzer. Erkennung hängt von Schrift, Sprache und Aufnahmeunterstützung ab. Keine Aussage über beliebige Anwendungen. |
+| Watch file | Eine vom Nutzer gewählte lokale Textdatei nach jedem Speichern lesen und erkannte Felder verarbeiten | Keine ungespeicherten Änderungen. UTF-8, max. 256 KiB. Beim Entfernen der Datei wird die Ausgabe geleert. |
+| Other window | Profil für ein frei ausgewähltes Programm, auch ohne AppsFolder-Eintrag | Kein automatischer Abgleich mit dem Prozess der Quelle. |
+
+Die Ausgabe enthält strukturierte Felder. Es gibt keine vollständige Kopie des Fensters und keine Änderung der fremden Oberfläche. Im isolierten Test waren weder eine interaktive Windows-Fensterauswahl noch die Übertragung an einen Konferenzclient enthalten.
+
+## Bildschirmfreigabe im Lab
+
+Die Fenster **OopsieVeil Share** und **OopsieVeil Local** gehören zur App-Auswahl. Der isolierte Test eines unsichtbaren eigenen Windows-Fensters bestätigte das Setzen, Abfragen und Zurücksetzen von [WDA_EXCLUDEFROMCAPTURE](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowdisplayaffinity). Der Headless-Test der App prüfte den Rückfall auf Ersatzwerte. Eine echte Aufnahme durch einen Konferenzclient sowie die Eingabe in einem sichtbaren geschützten Fenster stehen aus.
 
 ## Machbarkeit nach Microsoft-Dokumentation
 

@@ -1,22 +1,12 @@
 #![windows_subsystem = "windows"]
-//! OopsieVeil's only opt-in DLL host. Synthetic single-value fields.
-use libloading::os::windows::{LOAD_LIBRARY_SEARCH_SYSTEM32, Library};
-use rune::{
-    AppSpec, Cx, El, TextEdit, col, row, text, text_input,
-    tok::{self, type_},
-};
+//! OopsieVeil Lab. Synthetic single-value fields.
+use rune::{AppSpec, Cx, El, TextEdit, col, row, text, text_input, tok::type_};
 use std::hash::{BuildHasher, RandomState};
-use veil_bridge::{ABI, NAMES, Packet, Render, Request, Version};
+use veil_bridge::{DEFAULT_RULES, ENABLED, NAMES, Packet, REPLACE_ALL, Request};
+use veil_dummy::plugin::{Plugin, VALUES};
+use veil_dummy::policy::{LAB_ID, Rules, key};
+use veil_dummy::visual::*;
 
-const VALUES: [&str; 7] = [
-    "mira@example.invalid",
-    "synthetic-only",
-    "192.0.2.7",
-    "2001:db8::1",
-    "0x0123456789abcdef0123456789abcdef01234567",
-    "02:00:00:ab:cd:ef",
-    "01234567-89ab-4cde-8012-3456789abcde",
-];
 const DEFAULTS: [&str; 7] = [
     "studio@example.invalid",
     "Login",
@@ -27,38 +17,13 @@ const DEFAULTS: [&str; 7] = [
     "Test-ID-01",
 ];
 
-struct Plugin {
-    render: Render,
-    _library: Library,
-}
-
-impl Plugin {
-    fn open() -> Option<Self> {
-        let path = std::env::current_exe()
-            .ok()?
-            .with_file_name("veil_runtime.dll");
-        // SAFETY: this test host and the matching DLL must be built and kept
-        // together in a trusted directory. No user paths or PATH search.
-        // The library stays alive until after the final synchronous call.
-        unsafe {
-            let lib = Library::load_with_flags(path, LOAD_LIBRARY_SEARCH_SYSTEM32).ok()?;
-            let version = *lib.get::<Version>(b"veil_version\0").ok()?;
-            if version() != ABI {
-                return None;
-            }
-            let render = *lib.get::<Render>(b"veil_render_v1\0").ok()?;
-            Some(Self {
-                render,
-                _library: lib,
-            })
-        }
-    }
-}
-
 struct State {
+    rules: u8,
+    next_check: f64,
     icon: rune::Pixels,
     plugin: Option<Plugin>,
     failed: bool,
+    requested: bool,
     modes: [u32; 7],
     edits: [TextEdit; 7],
     seed: u64,
@@ -71,6 +36,8 @@ fn random_seed() -> u64 {
 impl Default for State {
     fn default() -> Self {
         Self {
+            rules: DEFAULT_RULES,
+            next_check: 0.,
             icon: rune::Pixels::from_rgba(
                 128,
                 128,
@@ -78,7 +45,8 @@ impl Default for State {
             ),
             plugin: None,
             failed: false,
-            modes: [0; 7],
+            requested: false,
+            modes: [1; 7],
             edits: DEFAULTS.map(TextEdit::new),
             seed: random_seed(),
         }
@@ -87,18 +55,54 @@ impl Default for State {
 
 impl State {
     fn toggle(&mut self) {
-        if self.plugin.take().is_some() {
-            self.failed = false;
+        self.requested = !self.requested;
+        self.failed = false;
+        self.next_check = 0.;
+        if !self.requested {
+            self.plugin = None;
+            self.rules = DEFAULT_RULES;
             return;
         }
-        self.plugin = Plugin::open();
-        self.failed = self.plugin.is_none();
+        if rune::is_headless() {
+            self.apply_policy(Ok(Rules::default()));
+        } else {
+            self.apply_policy(Rules::load());
+        }
+    }
+
+    fn apply_policy(&mut self, policy: std::io::Result<Rules>) -> bool {
+        let next = policy.unwrap_or_default().effective(&key(LAB_ID));
+        let changed = self.rules != next;
+        self.rules = next;
+        if !self.requested || next & ENABLED == 0 {
+            self.plugin = None;
+        } else if self.plugin.is_none() {
+            self.plugin = Plugin::open();
+            self.failed = self.plugin.is_none();
+            if self.failed {
+                self.requested = false;
+            }
+            return true;
+        }
+        changed
+    }
+
+    fn poll(&mut self, now: f64, tx: &mut rune::Tx) -> bool {
+        if !self.requested || rune::is_headless() || now < self.next_check {
+            return false;
+        }
+        self.next_check = now + 0.5;
+        tx.wake_after(std::time::Duration::from_millis(510));
+        self.apply_policy(Rules::load())
     }
 
     fn output(&self, i: usize) -> String {
         let Some(plugin) = &self.plugin else {
             return "—".into();
         };
+        if self.rules & ENABLED == 0 {
+            return "—".into();
+        }
         let request = Request {
             category: i as u32,
             mode: self.modes[i],
@@ -106,91 +110,176 @@ impl State {
             value: Packet::new(VALUES[i]).unwrap(),
             custom: Packet::new(self.edits[i].text.as_str()).unwrap_or(Packet::ERROR),
         };
-        (plugin.render)(request)
+        (plugin.render)(request, self.rules)
             .read()
             .filter(|s| !s.is_empty())
-            .unwrap_or("[Ausgabe gesperrt]")
+            .filter(|s| self.modes[i] == 0 || !s.contains("REDACTED"))
+            .unwrap_or("[Output blocked]")
             .to_owned()
     }
 }
 
 fn button(key: String, name: &str, active: bool, action: impl Fn(&mut State) + 'static) -> El {
-    let t = tok::theme(true);
     row()
         .key(key)
         .role("button")
         .label(name)
         .focusable(true)
-        .size(124.0, 34.0)
+        .cursor(rune::Cursor::Pointer)
+        .size(94., 32.)
         .center()
-        .radius(8.0)
-        .fill(if active { tok::accent(0, true) } else { t.card })
+        .radius(8.)
+        .fill(c(if active { 0x263e79 } else { 0x101727 }))
+        .border(1., c(if active { 0x4161a6 } else { EDGE }))
+        .hover_border(c(ACCENT))
+        .press_scale(0.975)
         .on_press(action)
-        .child(text(name.to_owned()).color(t.text))
+        .child(
+            text(name.to_owned())
+                .font(rune::TextStyle::new(13., 580.))
+                .color(c(if active { INK } else { SUB })),
+        )
 }
 
 fn view(s: &State, _: &mut Cx<State>) -> El {
-    let t = tok::theme(true);
-    let status = if s.failed {
-        "Ladefehler · DLL oder Version prüfen"
+    let (status, tone) = if s.failed {
+        ("Check DLL version or location", WARN)
+    } else if s.requested && s.plugin.is_none() {
+        ("Waiting for Lab to be enabled and linked", SUB)
     } else if s.plugin.is_some() {
-        "DLL aktiv · nur Testfelder"
+        ("DLL loaded  ·  Lab rules applied", MINT)
     } else {
-        "DLL aus"
+        ("DLL off", SUB)
     };
-    let mut body = col().w_full().h_full().center().gap(14.0).fill(t.bg)
-        .child(row().center().gap(10.0)
-            .child(rune::el().key("app-icon").size(34.0, 34.0).pixels(&s.icon))
-            .child(text("OopsieVeil   /   Testlabor").font(type_::TITLE).color(t.text)))
-        .child(row().gap(12.0)
-            .child(button("plugin".into(), if s.plugin.is_some() { "DLL entladen" } else { "DLL laden" }, false, State::toggle))
-            .child(button("roll".into(), "Neu würfeln", false, |s| s.seed = random_seed()))
-            .child(text(status).color(t.text)))
-        .child(text("Synthetische Felder   ·   Modus je Kategorie wählen   ·   Eigene Werte nur für diese Sitzung").color(t.text));
+    let heading = row()
+        .w_full()
+        .h(48.)
+        .items_center()
+        .gap(12.)
+        .child(rune::el().key("app-icon").size(42., 42.).pixels(&s.icon))
+        .child(
+            text("OopsieVeil Lab")
+                .font(rune::TextStyle::new(22., 680.))
+                .color(c(INK)),
+        );
+    let toolbar = row()
+        .w_full()
+        .items_center()
+        .gap(10.)
+        .child(button(
+            "plugin".into(),
+            if s.requested && s.plugin.is_none() {
+                "Cancel"
+            } else if s.plugin.is_some() {
+                "Unload DLL"
+            } else {
+                "Load DLL"
+            },
+            false,
+            State::toggle,
+        ))
+        .child(button("roll".into(), "Shuffle", false, |s| {
+            s.seed = random_seed()
+        }))
+        .child(text(status).color(c(tone)));
+    let mut body = col()
+        .w_full()
+        .h_full()
+        .padding(20.)
+        .gap(12.)
+        .child(heading)
+        .child(toolbar);
+    let mut rows = col()
+        .w_full()
+        .gap(7.)
+        .key("lab-fields")
+        .grow(1.)
+        .min_h(0.)
+        .scroll(rune::ScrollSpec::default());
     for (i, label) in NAMES.iter().enumerate() {
         let mut line = row()
-            .gap(8.0)
-            .child(text(*label).size(95.0, 34.0).color(t.text));
-        for (m, name) in ["Platzhalter", "Zufall", "Eigener Wert"].iter().enumerate() {
+            .w_full()
+            .h(52.)
+            .items_center()
+            .px(12.)
+            .gap(9.)
+            .fill(c(PANEL))
+            .border(1., c(EDGE))
+            .radius(11.)
+            .child(field_icon(i))
+            .child(text(*label).w(86.).color(c(INK)));
+        for (m, name) in [(1, "Random"), (2, "Custom"), (0, "Placeholder")] {
             line = line.child(button(
                 format!("mode-{i}-{m}"),
                 name,
-                s.modes[i] == m as u32,
-                move |s| s.modes[i] = m as u32,
+                s.modes[i] == m,
+                move |s| s.modes[i] = m,
             ));
         }
-        let editor = if s.modes[i] == 2 {
-            text_input(&s.edits[i], type_::BODY)
-                .key(format!("alias-{i}"))
-                .label(format!("Dummy für {label}"))
-                .on_edit(move |s: &mut State| &mut s.edits[i])
-                .padding(6.0)
-                .fill(t.card)
-                .color(t.text)
+        if s.modes[i] == 2 {
+            line = line.child(
+                text_input(&s.edits[i], type_::BODY)
+                    .key(format!("alias-{i}"))
+                    .label(format!("Alias for {label}"))
+                    .on_edit(move |s: &mut State| &mut s.edits[i])
+                    .padding(6.)
+                    .size(135., 34.)
+                    .radius(6.)
+                    .fill(c(BACKGROUND))
+                    .color(c(INK)),
+            );
+        }
+        let output = s.output(i);
+        let tone = if s.rules & ENABLED != 0
+            && s.plugin.is_some()
+            && !veil_bridge::hides(s.rules, i as u32)
+        {
+            WARN
         } else {
-            text(" ").color(t.text)
+            INK
         };
-        body = body.child(
-            line.child(editor.size(220.0, 36.0))
-                .child(text(s.output(i)).size(345.0, 44.0).color(t.text)),
+        rows = rows.child(
+            line.child(
+                text(output.clone())
+                    .grow(1.)
+                    .min_w(0.)
+                    .truncate()
+                    .help_when_truncated(output)
+                    .font(rune::TextStyle::new(13., 480.))
+                    .color(c(tone)),
+            ),
         );
     }
-    body.child(
-        text(
-            "Wallet und Passwort   ·   Alias mit 1–20 Buchstaben (A–Z), Ziffern oder Bindestrichen",
+    body = body
+        .child(rows)
+        .child(
+            text("Sample data only. Orange values are original samples allowed by the Lab rules.")
+                .color(c(SUB)),
         )
-        .color(t.text),
-    )
-    .child(
-        text("Nur Testdaten verwenden. Ungültige Eingaben werden durch Platzhalter ersetzt.")
-            .color(t.text),
-    )
+        .child(
+            text("Wallet and password aliases accept 1–20 letters, digits or hyphens.")
+                .color(c(SUB)),
+        );
+    backdrop(body, 88., false, 0.82)
 }
 
 // Explicit headless opt-in for integration testing beside the built DLL.
 fn smoke_test() -> bool {
     let mut s = State::default();
-    s.toggle();
+    if s.modes != [1; 7] {
+        return false;
+    }
+    s.requested = true;
+    s.apply_policy(Ok(Rules::default()));
+    if s.plugin.is_some() || s.output(0) != "—" {
+        return false;
+    }
+    let mut enabled = Rules::default();
+    let id = key(LAB_ID);
+    if enabled.set(&id, REPLACE_ALL).is_err() {
+        return false;
+    }
+    s.apply_policy(Ok(enabled));
     if s.plugin.is_none() {
         return false;
     }
@@ -198,7 +287,7 @@ fn smoke_test() -> bool {
         for mode in 0..3 {
             s.modes[i] = mode;
             let out = s.output(i);
-            if out == "[Ausgabe gesperrt]" || out.contains(*original) || out != s.output(i) {
+            if out == "[Output blocked]" || out.contains(*original) || out != s.output(i) {
                 return false;
             }
             if mode == 0 && !out.contains("REDACTED") {
@@ -212,6 +301,41 @@ fn smoke_test() -> bool {
             }
         }
     }
+    // Exercise the same persisted policy as the app picker with isolated test data.
+    let Ok(dir) = tempfile::tempdir() else {
+        return false;
+    };
+    let path = dir.path().join("test.json");
+    let Ok(mut rules) = Rules::open(path.clone()) else {
+        return false;
+    };
+    for (i, original) in VALUES.iter().enumerate() {
+        if rules.set(&key(LAB_ID), REPLACE_ALL ^ (1 << i)).is_err() {
+            return false;
+        }
+        s.apply_policy(Rules::open(path.clone()));
+        for (j, value) in VALUES.iter().enumerate() {
+            if (i == j && s.output(j) != *original) || (i != j && s.output(j) == *value) {
+                return false;
+            }
+        }
+    }
+    for edit in [
+        veil_dummy::policy::Edit::Detach,
+        veil_dummy::policy::Edit::Restore,
+    ] {
+        if rules.edit([id.as_str()], edit).is_err() {
+            return false;
+        }
+        s.apply_policy(Rules::open(path.clone()));
+        if s.plugin.is_some() != (edit == veil_dummy::policy::Edit::Restore) {
+            return false;
+        }
+    }
+    s.apply_policy(Err(std::io::Error::other("settings unavailable")));
+    if s.rules != DEFAULT_RULES {
+        return false;
+    }
     s.toggle();
     s.plugin.is_none() && s.output(0) == "—"
 }
@@ -224,12 +348,10 @@ fn main() {
         std::process::exit(if smoke_test() { 0 } else { 1 });
     }
     rune::set_app_icon_resource(1);
-    rune::run(AppSpec::new(
-        "OopsieVeil · Dummy",
-        (1160.0, 680.0),
-        State::default,
-        view,
-    ));
+    let mut spec = AppSpec::new("OopsieVeil Lab", (960.0, 640.0), State::default, view);
+    spec.min_size = Some((790., 395.));
+    spec.poll = Some(State::poll);
+    rune::run(spec);
 }
 
 #[cfg(test)]

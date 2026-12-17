@@ -1,0 +1,11 @@
+OopsieVeil - Notepad test
+
+Email: river@example.invalid
+IPv4: 192.0.2.42
+IPv6: 2001:db8::23
+MAC: 02:00:00:ab:cd:ef
+UUID: 01234567-89ab-4cde-8012-3456789abcde
+Wallet: 0x0123456789abcdef0123456789abcdef01234567
+Password: synthetic-only
+
+Change the address or IP and save to test live updates.
