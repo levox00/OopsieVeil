@@ -8,6 +8,11 @@ use rune::{
 const CARD_HEIGHT: f32 = 58.;
 pub(super) use veil_dummy::visual::*;
 
+static OPTIONS: Icon = Icon {
+    name: "ov-options",
+    view: 24.,
+    body: r#"<g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 5h4m5 0h9M3 12h10m5 0h3M3 19h2m5 0h11"/><circle cx="9.5" cy="5" r="2.3"/><circle cx="15.5" cy="12" r="2.3"/><circle cx="7.5" cy="19" r="2.3"/></g>"#,
+};
 static PAUSE: Icon = Icon {
     name: "ov-pause",
     view: 24.,
@@ -135,6 +140,8 @@ fn status(s: &State, details: bool, narrow: bool) -> El {
         ("Save failed. Previous rules kept.", WARN)
     } else if details && s.detail.is_some_and(|i| s.detached(i)) {
         ("Restore the DLL link to use these rules.", WARN)
+    } else if s.prefs.paused {
+        ("Runtime paused. Open Settings to resume.", WARN)
     } else if s.runtime.is_none() && s.rules.needs_runtime() {
         ("DLL unavailable. Rules only.", WARN)
     } else if details && s.detail == Some(0) {
@@ -156,6 +163,15 @@ fn status(s: &State, details: bool, narrow: bool) -> El {
                 "Source screenshots can show originals."
             } else {
                 "Source screenshots can show originals. Share only OopsieVeil Share · Live."
+            },
+            WARN,
+        )
+    } else if s.live.is_some() && s.keep_after_close() {
+        (
+            if narrow {
+                "Sharing continues after closing this panel."
+            } else {
+                "Share only Share · Live. Closing this panel keeps the source connected."
             },
             WARN,
         )
@@ -337,6 +353,8 @@ fn list(s: &State, width: f32, reduced: bool) -> El {
     let ready = s.runtime.is_some();
     let (badge_text, dot) = if ready {
         ("DLL ready", MINT)
+    } else if s.prefs.paused {
+        ("DLL paused", WARN)
     } else if s.rules.needs_runtime() {
         ("DLL offline", WARN)
     } else {
@@ -361,6 +379,26 @@ fn list(s: &State, width: f32, reduced: bool) -> El {
                         .child(label(badge_text, 12., 500., dot)),
                 ),
         );
+    heading = heading.child(
+        action(
+            row()
+                .size(34., 34.)
+                .center()
+                .radius(17.)
+                .fill(c(0x111931))
+                .border(1., c(0x445682)),
+            "settings",
+            "Settings",
+        )
+        .help("Settings")
+        .child(icon(&OPTIONS, 19.).color(c(INK)))
+        .on_press(|s: &mut State| {
+            s.settings_open = true;
+            if !s.headless {
+                s.login = super::settings::login_status(false);
+            }
+        }),
+    );
     if !reduced {
         let (glyph, name) = if s.motion_paused {
             (&PLAY, "Resume animation")
@@ -695,6 +733,8 @@ fn bulk(s: &State) -> El {
     content = content.child(apps).child(links);
     let (msg, color) = if s.save_error {
         ("Save failed. Previous rules kept.", WARN)
+    } else if s.prefs.paused {
+        ("Runtime paused. Open Settings to resume.", WARN)
     } else if s.runtime.is_none() && s.rules.needs_runtime() {
         ("DLL unavailable. Rules only.", WARN)
     } else if let Some(text) = &s.feedback {
@@ -757,7 +797,7 @@ fn mode_editor(s: &State, i: usize, draft: &Editor, width: f32, compact: bool) -
         .child(
             action(
                 row().size(34., 34.).center().radius(9.).fill(c(PANEL)),
-                "cancel-mode",
+                "back-fields",
                 "Back to fields",
             )
             .child(icon(&BACK, 18.).color(c(INK)))
@@ -852,7 +892,11 @@ fn mode_editor(s: &State, i: usize, draft: &Editor, width: f32, compact: bool) -
                         if choice.is_none() { WARN } else { SUB },
                     ))
                     .child(label(
-                        "Public alias · Saved locally in plain text",
+                        if s.prefs.autosave {
+                            "Public alias · Saved locally in plain text"
+                        } else {
+                            "Public alias · Session only"
+                        },
                         12.,
                         500.,
                         WARN,
@@ -927,22 +971,19 @@ fn mode_editor(s: &State, i: usize, draft: &Editor, width: f32, compact: bool) -
     } else {
         ""
     };
-    let mut buttons = row()
+    let hint = if choice.is_none() {
+        "Invalid entry will be discarded"
+    } else if s.prefs.autosave {
+        "Autosaves when you go back"
+    } else {
+        "Session only · Go back to apply"
+    };
+    let buttons = row()
         .w_full()
         .items_center()
         .gap(8.)
-        .child(el().grow(1.))
-        .child(press("cancel", "Cancel", false, State::back));
-    buttons = buttons.child(if choice.is_some() {
-        press("save-mode", "Save", true, State::save_mode)
-    } else {
-        row()
-            .size(54., 32.)
-            .center()
-            .radius(8.)
-            .fill(c(PANEL))
-            .child(label("Save", 12., 600., 0x67738e))
-    });
+        .child(label(hint, 12., 500., SUB).grow(1.).min_w(0.))
+        .child(press("discard", "Discard", false, |s| s.editor = None));
     col()
         .w_full()
         .h_full()
@@ -1218,10 +1259,180 @@ fn detail(s: &State, i: usize, width: f32) -> El {
         .child(status(s, true, width < 530.))
 }
 
+fn setting(key: &str, title: &str, help: &str, on: bool, f: fn(&mut State)) -> El {
+    action(
+        row()
+            .w_full()
+            .h(64.)
+            .px(13.)
+            .gap(10.)
+            .items_center()
+            .radius(11.)
+            .fill(c(PANEL))
+            .border(1., c(EDGE)),
+        key,
+        title,
+    )
+    .role("switch")
+    .checked(on)
+    .child(
+        col()
+            .grow(1.)
+            .min_w(0.)
+            .gap(3.)
+            .child(label(title, 14., 620., INK).w_full())
+            .child(
+                label(help, 12., 450., SUB)
+                    .w_full()
+                    .help_when_truncated(help.to_owned()),
+            ),
+    )
+    .child(toggle(on))
+    .on_press(f)
+}
+
+fn settings(s: &State, width: f32) -> El {
+    let slim = width < 530.;
+    let header = row()
+        .w_full()
+        .items_center()
+        .h(46.)
+        .gap(10.)
+        .child(
+            action(
+                row().size(34., 34.).center().radius(9.).fill(c(PANEL)),
+                "settings-back",
+                "Back to apps",
+            )
+            .child(icon(&BACK, 18.).color(c(INK)))
+            .on_press(State::back),
+        )
+        .child(el().key("app-icon").size(34., 34.).pixels(&s.logo))
+        .child(label("Settings", 20., 680., INK).grow(1.))
+        .child(
+            action(
+                row()
+                    .h(32.)
+                    .px(12.)
+                    .center()
+                    .radius(8.)
+                    .fill(c(PANEL))
+                    .border(1., c(EDGE)),
+                "quit",
+                "Quit app",
+            )
+            .child(label("Quit app", 12., 600., SUB))
+            .on_press_tx(|s: &mut State, tx| {
+                s.live = None;
+                tx.quit();
+            }),
+        );
+    let approved = s.login == rune::LoginItemStatus::RequiresApproval;
+    let start_note = if approved {
+        "Disabled in Windows Startup Apps"
+    } else if slim {
+        "Open at sign-in without a source"
+    } else {
+        "Open OopsieVeil at sign-in. Sources stay disconnected."
+    };
+    let controls = col()
+        .key("preferences")
+        .w_full()
+        .grow(1.)
+        .min_h(0.)
+        .gap(8.)
+        .scroll(ScrollSpec::default())
+        .child(setting(
+            "login",
+            "Start with Windows",
+            start_note,
+            s.login.is_enabled(),
+            State::set_login,
+        ))
+        .child(setting(
+            "minimized",
+            "Start minimized",
+            if slim {
+                "Use the taskbar at sign-in"
+            } else {
+                "At sign-in, minimize to the taskbar. Manual launches open normally."
+            },
+            s.prefs.minimized,
+            State::toggle_minimized,
+        ))
+        .child(setting(
+            "keep-running",
+            "Keep running on close",
+            if slim {
+                "Keep the loaded DLL, no tray icon"
+            } else {
+                "With the DLL loaded, closing keeps Share active. Reopen from Start."
+            },
+            s.prefs.keep_running,
+            State::toggle_keep_running,
+        ))
+        .child(setting(
+            "autosave",
+            "Auto-save settings",
+            if s.prefs.autosave {
+                if slim {
+                    "Remember rules and public aliases"
+                } else {
+                    "Remember app switches, DLL links, field modes and public aliases."
+                }
+            } else if slim {
+                "Turn on to save session changes"
+            } else {
+                "Session only. Turning this on also saves current changes and aliases."
+            },
+            s.prefs.autosave,
+            State::toggle_autosave,
+        ))
+        .child(setting(
+            "runtime",
+            "Runtime DLL",
+            if slim {
+                "Turn off to stop sharing and unload"
+            } else {
+                "Turn off to stop the source and unload the DLL. Profiles stay intact."
+            },
+            !s.prefs.paused,
+            State::toggle_runtime,
+        ));
+    let (msg, color) = if s.read_only {
+        ("Can't read settings.", WARN)
+    } else if s.save_error {
+        ("Could not save your changes.", WARN)
+    } else if s.login_error || !s.login.is_supported() {
+        ("Windows startup unavailable.", WARN)
+    } else if approved {
+        ("Check Startup Apps in Windows Settings.", WARN)
+    } else if s.prefs.paused {
+        ("DLL paused · Sources disconnected", SUB)
+    } else if s.keep_after_close() {
+        ("DLL loaded · Use Quit app to exit fully", MINT)
+    } else if s.runtime.is_some() {
+        ("DLL loaded · Closing exits the app", MINT)
+    } else if s.rules.needs_runtime() {
+        ("DLL unavailable · Check installation", WARN)
+    } else {
+        ("DLL idle · Enable a linked app to load it", SUB)
+    };
+    col()
+        .w_full()
+        .h_full()
+        .padding(18.)
+        .gap(14.)
+        .child(header)
+        .child(controls)
+        .child(label(msg, 12., 550., color).w_full())
+}
+
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let width = cx.window_size().0;
     let reduced = cx.is_reduced_motion();
     let body = match s.detail {
+        None if s.settings_open => settings(s, width).key("settings-page"),
         None if s.bulk.is_some() => bulk(s).key("bulk-page"),
         None => list(s, width, reduced).key("app-page"),
         Some(i) => match &s.editor {
@@ -1231,7 +1442,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             None => detail(s, i, width).key("detail-page"),
         },
     };
-    let home = s.detail.is_none() && s.bulk.is_none();
+    let home = s.detail.is_none() && s.bulk.is_none() && !s.settings_open;
     backdrop(
         body,
         if home { 97. } else { 78. },

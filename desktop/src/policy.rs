@@ -105,6 +105,26 @@ impl Rules {
         self.edit([id], Edit::Flags(value)).map(|_| ())
     }
 
+    /// Apply a profile change only to this running process.
+    pub fn edit_session<'a>(
+        &mut self,
+        ids: impl IntoIterator<Item = &'a str>,
+        action: Edit,
+    ) -> io::Result<usize> {
+        let path = self.path.take();
+        let result = self.edit(ids, action);
+        self.path = path;
+        result
+    }
+
+    pub fn persist_session(&self) -> io::Result<()> {
+        if let Some(path) = &self.path {
+            Self::open(path.clone())?;
+            write_json(path, &self.entries)?;
+        }
+        Ok(())
+    }
+
     pub fn edit<'a>(
         &mut self,
         ids: impl IntoIterator<Item = &'a str>,
@@ -134,24 +154,43 @@ impl Rules {
             return Ok(0);
         }
         if let Some(path) = &self.path {
-            let parent = path
-                .parent()
-                .ok_or_else(|| io::Error::other("No settings directory"))?;
-            fs::create_dir_all(parent)?;
-            let mut temp = tempfile::NamedTempFile::new_in(parent)?;
-            serde_json::to_writer(&mut temp, &next)?;
-            temp.as_file().sync_all()?;
-            temp.persist(path)?;
+            write_json(path, &next)?;
         }
         self.entries = next;
         Ok(count)
     }
 }
 
+pub fn write_json(path: &std::path::Path, value: &impl serde::Serialize) -> io::Result<()> {
+    let parent = path
+        .parent()
+        .ok_or_else(|| io::Error::other("No settings directory"))?;
+    fs::create_dir_all(parent)?;
+    let mut temp = tempfile::NamedTempFile::new_in(parent)?;
+    serde_json::to_writer(&mut temp, value)?;
+    temp.as_file().sync_all()?;
+    temp.persist(path)?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use veil_bridge::hides;
+
+    #[test]
+    fn session_edits_only_reach_disk_when_enabled() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("prefs.json");
+        let mut rules = Rules::open(path.clone()).unwrap();
+        rules.edit_session(["test"], Edit::Enable).unwrap();
+        assert!(!path.exists());
+        rules.persist_session().unwrap();
+        assert_eq!(
+            Rules::open(path).unwrap().get("test"),
+            veil_bridge::REPLACE_ALL
+        );
+    }
 
     #[test]
     fn exceptions_survive_restart_and_toggling_only_for_the_chosen_app() {

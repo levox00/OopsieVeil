@@ -15,6 +15,24 @@ OopsieVeil is a Windows app for showing selected data during a demo. Pick a wind
 
 ![The Editor profile with all seven categories enabled and a separate mode button for each](docs/media/editor-source.png)
 
+## Windows preview
+
+Get the [Windows x64 preview](https://github.com/levox00/OopsieVeil/releases/tag/v0.1.0-preview.1). Pick the per-user installer or extract the entire portable ZIP and open `oopsieveil.exe`. Both downloads are unsigned. The release includes SHA-256 checksums. Close the standalone Lab and use **Settings → Quit app** before updating or uninstalling.
+
+Click the sliders at the top of the app picker to open **Settings**.
+
+![Settings with a loaded DLL and the option to quit the whole app](docs/media/settings.png)
+
+| Setting | Behavior |
+| --- | --- |
+| **Start with Windows** | Preselected on a new installation. Uncheck it in setup or change it in Settings. The portable ZIP does not register itself. Disable startup before moving a portable copy. |
+| **Start minimized** | At sign-in, minimize to the taskbar. Opening the app manually brings the main window back. No source reconnects automatically. |
+| **Keep running on close** | On by default. If a DLL is loaded, closing the main window keeps the current user process and any active Share window running. There is no tray icon or system service. Launch OopsieVeil again to reopen the controls. With no DLL loaded, closing exits. |
+| **Auto-save settings** | On by default. Profile changes persist automatically. Turn it off to try temporary changes. Re-enabling it saves the current profile changes, including public aliases. App-level switches are always remembered. |
+| **Runtime DLL** | Turn off to disconnect the source and release the main app’s runtime. Turn on to reload it for enabled, linked profiles. Other programs, including the standalone Lab, manage their own DLLs. |
+
+**Quit app** stops the process and all its windows. The uninstaller leaves profiles in the local settings directory.
+
 ## Build on Windows
 
 Use Rust for Windows x64 MSVC, Visual Studio C++ Build Tools and the Windows SDK. The first desktop build needs access to GitHub and crates.io. The [desktop workspace](desktop/Cargo.toml) pins [Rune to a specific revision](docs/RUNE_PIN.md). The root workspace uses local crates.
@@ -51,7 +69,7 @@ For the Antigravity app, [Google documents an account setting](https://antigravi
 
 ## Choose replacements
 
-Open **…** on a profile. In the **Email** row, click **Random ›** or the current mode. The switch beside it controls whether to replace that category. Keep it on to hide the original. Check **Sample output**, then choose **Save**.
+Open **…** on a profile. In the **Email** row, click **Random ›** or the current mode. The switch beside it controls whether to replace that category. Keep it on to hide the original. Check **Sample output**. Go back or press **Esc** to apply a valid edit automatically.
 
 | Mode | Output |
 | --- | --- |
@@ -61,7 +79,7 @@ Open **…** on a profile. In the **Email** row, click **Random ›** or the cur
 
 ![Custom email replacement with a sample output of Sky](docs/media/replacement-mode.png)
 
-**Apply to all fields in this app** sets Random or Placeholder for all seven categories and removes existing custom aliases for that profile. The switches stay as they were. **Cancel** or **Esc** discards your draft. Reconnect after changing the active profile.
+**Apply to all fields in this app** sets Random or Placeholder for all seven categories and removes existing custom aliases for that profile. The switches stay as they were. **Discard** keeps the previous value. Invalid entries are discarded when leaving the editor. Reconnect after changing the active profile.
 
 ## Manage profiles
 
@@ -78,6 +96,7 @@ The main app stores settings under `%LOCALAPPDATA%\OopsieVeil\` using hashed pro
 
 | File | Contents |
 | --- | --- |
+| `settings-v1.json` | Auto-save, minimize on sign-in, close behavior and runtime preference. Windows manages the login entry separately. |
 | `apps-v2.json` | Activation, DLL associations and category switches. On first migration only the field choices carry over from `apps-v1.json`. The old file remains intact. |
 | `modes-v1.json` | Modes and **plain-text custom aliases**. Use invented values. The app does not write captured originals to this file. |
 

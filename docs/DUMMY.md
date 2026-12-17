@@ -8,7 +8,7 @@ Schalte zuerst **OopsieVeil Lab** ein. Beim Ausschalten oder Entfernen der Zuord
 
 Lokal sind sechs Felder editierbar, das Passwort bleibt ein festes Beispiel. Nur typgerechte Testwerte bis 127 UTF-8-Bytes verwenden. Die Freigabe erhält erst mit **Apply to share** sieben gemeinsam geprüfte Werte. Bei orange markierten Ausnahmen muss **Confirm originals** folgen. Bei einem Fehler bleibt die letzte Ausgabe stehen. Eine Regeländerung setzt die Ausgabe auf Beispiele zurück. **Reset samples** verwirft zusätzlich die Eingaben. Die Anwendung schreibt die Feldinhalte nicht in die Einstellungsdatei.
 
-Im Hauptprogramm wählst du den Ersatz rechts neben jedem Feld über **Random**, **Custom** oder **Placeholder** und bestätigst mit **Save**. Eigene öffentliche Ersatztexte speichert das Hauptprogramm lokal im Klartext. Bei Änderungen springt die Freigabe auf Beispieldaten zurück.
+Im Hauptprogramm wählst du den Ersatz rechts neben jedem Feld über **Random**, **Custom** oder **Placeholder** und gehst zurück, um die Änderung zu übernehmen. Eigene öffentliche Ersatztexte speichert das Hauptprogramm lokal im Klartext. Bei Änderungen springt die Freigabe auf Beispieldaten zurück.
 
 ## Separates Testlabor
 

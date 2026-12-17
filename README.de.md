@@ -13,6 +13,24 @@ Die Windows-App stellt erkannte Felder aus einem selbst gewählten Fenster oder 
 
 [Windows-App bauen](#windows-app-bauen) · [Ersatz pro App wählen](#ersatz-pro-app-wählen) · [Browser-Demo](demos/index.html)
 
+## Windows-Vorschau
+
+Lade die [Vorschau für Windows x64](https://github.com/levox00/OopsieVeil/releases/tag/v0.1.0-preview.1) herunter. Wähle den Installer für dein Windows-Konto oder entpacke die portable ZIP vollständig und öffne `oopsieveil.exe`. Beide Downloads sind unsigniert. Die SHA-256-Prüfsummen stehen beim Release. Beende für Updates und Deinstallation das separate Testlabor und wähle **Settings → Quit app**.
+
+Die Regler oben in der App-Liste öffnen **Settings**.
+
+![Einstellungen bei geladener DLL](docs/media/settings.png)
+
+| Schalter | Funktion |
+| --- | --- |
+| **Start with Windows** | Bei der Erstinstallation vorausgewählt und abwählbar. Die portable Ausgabe trägt sich nicht selbst ein. Schalte den Autostart vor dem Verschieben aus. |
+| **Start minimized** | Beim Anmelden in die Taskleiste minimieren. Ein manueller Start öffnet das Hauptfenster. Quellen bleiben beim Neustart getrennt. |
+| **Keep running on close** | Standardmäßig an. Wenn die DLL geladen ist, läuft der Benutzerprozess beim Schließen des Hauptfensters weiter. Eine aktive Freigabe bleibt geöffnet. Es gibt kein Tray-Symbol und keinen Systemdienst. Starte die App erneut, um die Steuerung wieder zu öffnen. Ohne geladene DLL beendet das Schließen die App. |
+| **Auto-save settings** | Standardmäßig an. Bei ausgeschaltetem Schalter bleiben Profiländerungen temporär. Das erneute Einschalten speichert die aktuellen Änderungen einschließlich eigener Ersatztexte. Die globalen Schalter speichert die App immer in `settings-v1.json`. |
+| **Runtime DLL** | Ausschalten trennt die Quelle und gibt die DLL der Haupt-App frei. Das Einschalten lädt sie für aktive verknüpfte Profile neu. Das separate Testlabor verwaltet seine eigene DLL. |
+
+**Quit app** beendet den Prozess samt seinen Fenstern. Bei der Deinstallation bleiben die persönlichen Profile erhalten.
+
 ## Mit dem Windows-Editor ausprobieren
 
 1. Öffne [Notepad.txt](demos/Notepad.txt) im Windows-Editor und speichere eine lokale Kopie. Verwende Testdaten.
@@ -33,7 +51,7 @@ Die Windows-App stellt erkannte Felder aus einem selbst gewählten Fenster oder 
 
 [Modusauswahl mit Beispielwert ansehen](docs/media/replacement-mode.png)
 
-Öffne **…** beim gewünschten Profil und klicke in der Zeile **Email** rechts auf **Random ›** oder den aktuell eingestellten Modus. Der Schalter daneben bestimmt, ob die Kategorie ersetzt wird. Lass ihn zum Verbergen eingeschaltet. Prüfe **Sample output** und bestätige mit **Save**.
+Öffne **…** beim gewünschten Profil und klicke in der Zeile **Email** rechts auf **Random ›** oder den aktuell eingestellten Modus. Der Schalter daneben bestimmt, ob die Kategorie ersetzt wird. Lass ihn zum Verbergen eingeschaltet. Prüfe **Sample output**. Zurück oder **Esc** übernimmt einen gültigen Wert automatisch.
 
 | Modus | Wirkung |
 | --- | --- |
@@ -41,7 +59,7 @@ Die Windows-App stellt erkannte Felder aus einem selbst gewählten Fenster oder 
 | **Custom** | Ersetzt die Kategorie durch einen selbst gewählten öffentlichen Text. Für Passwort und Wallet gelten 1 bis 20 ASCII-Buchstaben, Ziffern oder Bindestriche und eine Demo-Markierung. Andere Texte dürfen höchstens 32 Zeichen und 127 UTF-8-Bytes lang sein. |
 | **Placeholder** | Zeigt einen festen Hinweis wie `[EMAIL REDACTED]`. |
 
-**Apply to all fields in this app** setzt Random oder Placeholder für alle sieben Kategorien dieses Profils und entfernt dessen bisherige eigene Ersatztexte. Die Schalter bleiben unverändert. **Cancel** oder **Esc** verwirft den Entwurf. Eine Änderung am verbundenen Profil beendet dessen Quelle. Wähle sie anschließend neu aus.
+**Apply to all fields in this app** setzt Random oder Placeholder für alle sieben Kategorien dieses Profils und entfernt dessen bisherige eigene Ersatztexte. Die Schalter bleiben unverändert. **Discard** verwirft den Entwurf. Ungültige Eingaben werden beim Verlassen verworfen. Eine Änderung am verbundenen Profil beendet dessen Quelle. Wähle sie anschließend neu aus.
 
 **No source** bedeutet, dass nur das Profil konfiguriert ist. **Pick window** verändert das ausgewählte Fenster nicht. Direkte Screenshots, Bildschirmfreigaben und Aufnahmen des Quellfensters können Originale enthalten. Gib ausschließlich **OopsieVeil Share · Live** frei. Dieses Fenster zeigt erkannte Felder und bildet die Quelloberfläche nicht ab.
 
@@ -134,7 +152,7 @@ Control · Test message.
 
 ### Geprüfter Stand vom 17.12.2026
 
-- 15 Rust-Tests im Hauptprojekt und 23 reguläre Tests im Desktop-Workspace bestanden. Formatprüfung und Clippy mit Warnungen als Fehler bestanden in beiden Workspaces.
+- 15 Rust-Tests im Hauptprojekt und 26 reguläre Tests im Desktop-Workspace bestanden. Formatprüfung und Clippy mit Warnungen als Fehler bestanden in beiden Workspaces.
 - Der DLL-Selbsttest bestand alle 21 Kombinationen. Der Selbsttest der Haupt-App prüft auch eine Dateiquelle mit Speichern, Änderung und Entfernen. Mit `target/debug/oopsieveil.exe --ocr-self-test docs/media/live-output.png` lässt sich die lokale Erkennung und Ersetzung einer IPv4-Adresse in einem Testbild prüfen. Dieser Test öffnet keinen Aufnahmedialog. Ohne DLL meldete der Testhost den erwarteten Fehler.
 - Headless-Tests prüften das App-Symbol, den Wechsel der Modi und die Ersatzwerte im Rune-Elementbaum. Chromium meldete 35 von 35 bestandenen Regeltests für die HTML-Demo.
 

@@ -5,6 +5,7 @@ mod catalog;
 mod fields;
 mod live;
 mod modes;
+mod settings;
 mod share;
 mod ui;
 use std::{
@@ -50,6 +51,12 @@ enum Scan {
 }
 
 struct State {
+    prefs: settings::Preferences,
+    settings_open: bool,
+    login: rune::LoginItemStatus,
+    login_error: bool,
+    session_changed: bool,
+    minimize_once: bool,
     owner: Rc<std::cell::OnceCell<rune::WindowHandle>>,
     live: Option<live::Connection>,
     pending: Option<capture::Picker>,
@@ -101,20 +108,34 @@ impl State {
         } else {
             modes::Profiles::load()
         };
-        let read_only = saved.is_err() || loaded.is_err();
+        let options = if headless {
+            Ok(settings::Preferences::default())
+        } else {
+            settings::Preferences::load()
+        };
+        let read_only = saved.is_err() || loaded.is_err() || options.is_err();
+        let prefs = options.unwrap_or_default();
         let profiles = loaded.unwrap_or_default();
         let runtime = saved
             .as_ref()
             .ok()
-            .filter(|r| r.needs_runtime())
+            .filter(|r| !read_only && !prefs.paused && r.needs_runtime())
             .and_then(|_| Plugin::open())
             .map(Rc::new);
         let seed = RandomState::new().hash_one("share");
         let rules = saved
             .as_ref()
+            .ok()
+            .filter(|_| runtime.is_some())
             .map(|r| r.effective(&lab.id))
             .unwrap_or(DEFAULT_RULES);
         Self {
+            prefs,
+            settings_open: false,
+            login: settings::login_status(headless),
+            login_error: false,
+            session_changed: false,
+            minimize_once: false,
             session: share::Session::new(runtime.as_deref(), seed, rules, profiles.get(&lab.id)),
             profiles,
             editor: None,
@@ -247,9 +268,12 @@ impl State {
         if self.read_only {
             return;
         }
-        let result = self
-            .rules
-            .edit(indices.iter().map(|&i| self.apps[i].id.as_str()), action);
+        let ids = indices.iter().map(|&i| self.apps[i].id.as_str());
+        let result = if self.prefs.autosave {
+            self.rules.edit(ids, action)
+        } else {
+            self.rules.edit_session(ids, action)
+        };
         self.save_error = result.is_err();
         self.feedback = None;
         let Ok(count) = result else {
@@ -262,12 +286,17 @@ impl State {
                 if count == 1 { "app" } else { "apps" }
             ));
         }
-        if !self.rules.needs_runtime() {
+        self.session_changed |= count > 0 && !self.prefs.autosave;
+        self.update_runtime();
+        self.sync_outputs();
+    }
+
+    fn update_runtime(&mut self) {
+        if self.prefs.paused || !self.rules.needs_runtime() {
             self.runtime = None;
         } else if self.runtime.is_none() {
             self.runtime = Plugin::open().map(Rc::new);
         }
-        self.sync_outputs();
     }
 
     fn sync_outputs(&mut self) {
@@ -280,7 +309,11 @@ impl State {
         }
         self.session.sync(
             self.runtime.as_deref(),
-            self.rules.effective(&self.apps[0].id),
+            if self.runtime.is_some() {
+                self.rules.effective(&self.apps[0].id)
+            } else {
+                DEFAULT_RULES
+            },
             self.profiles.get(&self.apps[0].id),
         );
     }
@@ -307,8 +340,18 @@ impl State {
         if self.read_only || editor.choice().is_none() {
             return;
         }
-        self.save_error = self.profiles.save(&self.apps[i].id, editor).is_err();
+        if !editor.all
+            && editor.choice().as_ref() == Some(&self.profiles.get(&self.apps[i].id)[editor.field])
+        {
+            self.editor = None;
+            return;
+        }
+        self.save_error = self
+            .profiles
+            .save(&self.apps[i].id, editor, self.prefs.autosave)
+            .is_err();
         if !self.save_error {
+            self.session_changed |= !self.prefs.autosave;
             self.editor = None;
             self.sync_outputs();
         }
@@ -490,10 +533,36 @@ impl State {
         }
     }
 
+    fn finish_editor(&mut self) {
+        if self.editor.as_ref().is_some_and(|e| e.choice().is_some()) {
+            self.save_mode();
+        } else {
+            self.editor = None;
+        }
+    }
+
+    fn close_request(&mut self, _: &mut rune::Tx) -> rune::CloseResponse {
+        self.finish_editor();
+        if self.editor.is_some() {
+            return rune::CloseResponse::Defer;
+        }
+        self.cancel_picker();
+        self.allow_originals = false;
+        if self.keep_after_close()
+            && let Some(main) = self.owner.get()
+        {
+            main.hide();
+            return rune::CloseResponse::Defer;
+        }
+        rune::CloseResponse::Close
+    }
+
     fn back(&mut self) {
-        if self.editor.take().is_some() {
+        if self.editor.is_some() {
+            self.finish_editor();
             return;
         }
+        self.settings_open = false;
         self.cancel_picker();
         self.allow_originals = false;
         self.source_error = false;
@@ -505,16 +574,42 @@ impl State {
     }
 }
 
+fn runtime_self_test() -> bool {
+    let mut state = State::new(true);
+    state.toggle(0);
+    let Some(loaded) = state.runtime.as_ref().map(Rc::downgrade) else {
+        return false;
+    };
+    if !state.keep_after_close() {
+        return false;
+    }
+    state.toggle_keep_running();
+    if state.keep_after_close() {
+        return false;
+    }
+    state.toggle_runtime();
+    if loaded.upgrade().is_some() || state.runtime.is_some() || state.session.field(0) != "—" {
+        return false;
+    }
+    state.toggle_runtime();
+    state.runtime.is_some()
+        && state.flags(0) == veil_bridge::REPLACE_ALL
+        && state.live.is_none()
+        && state.pending.is_none()
+}
+
 fn main() {
     if std::env::args_os()
         .nth(1)
         .is_some_and(|arg| arg == "--self-test")
     {
-        std::process::exit(if share::self_test() && live::self_test() {
-            0
-        } else {
-            1
-        });
+        std::process::exit(
+            if runtime_self_test() && share::self_test() && live::self_test() {
+                0
+            } else {
+                1
+            },
+        );
     }
     if std::env::args_os()
         .nth(1)
@@ -532,6 +627,13 @@ fn main() {
             });
         std::process::exit(if ok { 0 } else { 1 });
     }
+    // Headless renders and tests must never forward anything to a live window.
+    let first = std::env::args_os().nth(1);
+    let startup = first.as_deref() == Some(std::ffi::OsStr::new(settings::STARTUP))
+        && std::env::args_os().len() == 2;
+    if (first.is_none() || startup) && !rune::single_instance(settings::INSTANCE) {
+        return;
+    }
     rune::set_app_icon_resource(1);
     let mut spec = AppSpec::new("OopsieVeil", (720.0, 546.0), State::init, ui::view);
     spec.min_size = Some((360.0, 390.0));
@@ -539,12 +641,17 @@ fn main() {
         s.waker = Some(wake);
         s.refresh();
     });
-    spec.poll = Some(|s, _, tx| s.session.poll(tx) | s.poll_live(tx) | s.poll());
+    spec.poll = Some(|s, _, tx| {
+        if std::mem::take(&mut s.minimize_once) {
+            tx.minimize();
+        }
+        s.session.poll(tx) | s.poll_live(tx) | s.poll()
+    });
     spec.on_key = Some(|s, ev, _| {
         if ev.key != Key::Escape {
             return false;
         }
-        if s.detail.is_some() || s.bulk.is_some() {
+        if s.detail.is_some() || s.bulk.is_some() || s.settings_open {
             s.back();
         } else if !s.search.text.is_empty() {
             s.search = TextEdit::new("");
@@ -555,9 +662,26 @@ fn main() {
     });
     let owner = Rc::new(std::cell::OnceCell::new());
     let bound = owner.clone();
-    rune::App::new(spec)
+    let app = rune::App::new(spec).app_id(settings::INSTANCE);
+    let main = app.handle();
+    let app = if startup {
+        app.args(Vec::<String>::new()).open_inactive()
+    } else {
+        app
+    };
+    app.on_close_request(State::close_request)
+        .on_open_args(move |_, _, _| main.open())
+        .on_reopen(|s, _, _| {
+            if let Some(window) = s.owner.get() {
+                window.show();
+                window.focus();
+                return true;
+            }
+            false
+        })
         .init(move || {
             let mut state = State::init();
+            state.minimize_once = startup && state.prefs.minimized;
             state.owner = bound;
             state
         })
@@ -578,12 +702,12 @@ mod tests {
         let flags = s.flags(1);
         s.open_editor(0);
         s.editor.as_mut().unwrap().kind = modes::Kind::Placeholder;
-        s.back();
+        s.editor = None;
         assert_eq!(s.detail, Some(1));
         assert!(!s.profiles.changed(&s.apps[1].id));
         s.open_editor(0);
         s.editor.as_mut().unwrap().kind = modes::Kind::Placeholder;
-        s.save_mode();
+        s.back();
         assert_eq!(s.flags(1), flags);
         assert!(s.profiles.get(&s.apps[1].id)[0].kind == modes::Kind::Placeholder);
         assert!(!s.profiles.changed(&s.apps[0].id));

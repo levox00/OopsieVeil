@@ -1,0 +1,19 @@
+OopsieVeil 0.1.0-preview.1 for Windows x64
+
+Run oopsieveil.exe. Keep the executable and veil_runtime.dll together.
+Open Settings using the sliders at the top. The app does not add a tray icon.
+
+- Start with Windows is preselected in the installer. Portable builds do not register themselves.
+- Start minimized applies at sign-in only. Launch the app normally to bring it back.
+- Keep running on close keeps a loaded runtime in the same process, including any active Share window. Reopen OopsieVeil to change settings. Use Settings > Quit app to exit completely.
+- Turn off Runtime DLL to disconnect the source and release the runtime. No other application's process is modified.
+- Auto-save settings remembers profiles and replacement modes. Go back to apply a valid edit or choose Discard. If auto-save is off, turning it on saves the current session's changes. App preferences themselves are always stored.
+
+To try it, enable a profile and open its three-dot menu. Choose Watch file and pick a copy of Notepad.txt, or choose Pick window and select one window. Use invented data. An enabled profile by itself does not connect a source.
+
+Share only OopsieVeil Share · Live. Source screenshots and desktop sharing can reveal originals. The separate view shows recognized fields only. Custom aliases are public and stored as plain text in the local profile when saved.
+
+Quit the main app and close the standalone Lab before updating or uninstalling. Uninstall keeps settings in %LOCALAPPDATA%\OopsieVeil. If using the portable build, turn off startup before moving or deleting its folder.
+
+English and German documentation
+https://github.com/levox00/OopsieVeil

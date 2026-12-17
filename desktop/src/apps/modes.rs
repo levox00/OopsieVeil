@@ -125,11 +125,20 @@ impl Profiles {
         self.entries.contains_key(id)
     }
 
-    pub fn save(&mut self, id: &str, draft: &Editor) -> io::Result<()> {
+    pub fn persist_session(&self) -> io::Result<()> {
+        if let Some(path) = &self.path {
+            Self::open(path.clone())?;
+            veil_dummy::policy::write_json(path, &self.entries)?;
+        }
+        Ok(())
+    }
+
+    pub fn save(&mut self, id: &str, draft: &Editor, persist: bool) -> io::Result<()> {
         let mode = draft
             .choice()
             .ok_or_else(|| io::Error::other("Invalid alias"))?;
-        let mut next = match &self.path {
+        let path = self.path.as_ref().filter(|_| persist);
+        let mut next = match path {
             Some(path) => Self::open(path.clone())?.entries,
             None => self.entries.clone(),
         };
@@ -142,15 +151,8 @@ impl Profiles {
         if *fields == Modes::default() {
             next.remove(id);
         }
-        if let Some(path) = &self.path {
-            let parent = path
-                .parent()
-                .ok_or_else(|| io::Error::other("No settings directory"))?;
-            fs::create_dir_all(parent)?;
-            let mut temp = tempfile::NamedTempFile::new_in(parent)?;
-            serde_json::to_writer(&mut temp, &next)?;
-            temp.as_file().sync_all()?;
-            temp.persist(path)?;
+        if let Some(path) = path {
+            veil_dummy::policy::write_json(path, &next)?;
         }
         self.entries = next;
         Ok(())
@@ -170,13 +172,15 @@ mod tests {
         edit.kind = Kind::Custom;
         assert!(edit.choice().is_none());
         edit.text = TextEdit::new("   Presenter   ");
-        store.save("lab", &edit).unwrap();
+        store.save("lab", &edit, false).unwrap();
+        assert!(!path.exists());
+        store.persist_session().unwrap();
         let mut store = Profiles::open(path.clone()).unwrap();
         assert_eq!(store.get("lab")[0].alias, "Presenter");
         assert!(!store.changed("other"));
         edit.kind = Kind::Placeholder;
         edit.all = true;
-        store.save("lab", &edit).unwrap();
+        store.save("lab", &edit, true).unwrap();
         assert!(
             store
                 .get("lab")
@@ -185,10 +189,10 @@ mod tests {
         );
         assert!(!fs::read_to_string(&path).unwrap().contains("Presenter"));
         edit.kind = Kind::Random;
-        store.save("lab", &edit).unwrap();
+        store.save("lab", &edit, true).unwrap();
         assert!(!store.changed("lab"));
         fs::write(&path, "bad").unwrap();
-        assert!(store.save("lab", &edit).is_err());
+        assert!(store.save("lab", &edit, true).is_err());
         assert_eq!(fs::read_to_string(path).unwrap(), "bad");
     }
 
