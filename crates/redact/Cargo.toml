@@ -1,0 +1,8 @@
+[package]
+name = "oopsieveil-redact"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+oopsieveil-detect = { path = "../detect" }

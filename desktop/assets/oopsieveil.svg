@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="blue" x1="0" y1="0" x2=".7" y2="1">
+      <stop stop-color="#478fff"/>
+      <stop offset="1" stop-color="#273bc1"/>
+    </linearGradient>
+    <clipPath id="veil">
+      <path d="M0 0H53L0 53ZM64 11V64H11Z"/>
+    </clipPath>
+  </defs>
+  <rect x="1" y="1" width="62" height="62" rx="17" fill="url(#blue)"/>
+  <g clip-path="url(#veil)">
+    <path d="M6 32Q32 -2 58 32Q32 66 6 32Z" fill="#fff"/>
+    <circle cx="32" cy="32" r="11" fill="#142268"/>
+  </g>
+  <path d="M15 49L49 15" stroke="#88ffeb" stroke-width="6" stroke-linecap="round"/>
+</svg>

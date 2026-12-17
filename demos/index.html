@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<link rel="icon" type="image/svg+xml" href="../desktop/assets/oopsieveil.svg">
+<title>OopsieVeil · Testlabor</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101419;color:#f2f5f8;font:16px/1.5 system-ui}main{max-width:1080px;margin:auto;padding:36px 5%}header,nav,.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{justify-content:space-between}header strong{display:inline-flex;align-items:center;gap:10px;font-size:21px;letter-spacing:-.7px}b,small,#tests{color:#7ce6c4}small,.tag{font:bold 12px monospace;letter-spacing:1px}h1{font-size:clamp(30px,5vw,52px);letter-spacing:-.05em;margin:40px 0 0}p{color:#b4c0ce;margin:6px 0 24px}button,input{font:inherit;border:1px solid #394451;border-radius:9px;padding:10px 15px;background:#1a222b;color:inherit}button{cursor:pointer}button:hover{border-color:#7ce6c4}button[aria-pressed=true]{color:#10251c;background:#7ce6c4}nav{gap:7px;margin:26px 0 18px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}article{min-width:0;background:#1a2028;border:1px solid #343d49;border-radius:17px;padding:22px}.tag{color:#e9bf85}h2{font-size:20px;margin:8px 0 20px}label,.item{display:block;color:#bec8d5;font-size:14px;margin:16px 0 0}input,.line{display:block;width:100%;margin-top:5px;background:#10151c;color:#fff;overflow-wrap:anywhere;padding:12px;font:15px/1.5 Consolas,monospace;border-radius:8px}.line{border:1px solid transparent}.hit{color:#86eacf;background:#12332e}.why{font-size:12px;color:#99b2b1;margin-top:4px}footer{margin-top:22px;font-size:14px}#tests{display:block;margin:10px 0}#note{margin:18px 0;font-size:14px}details{color:#bac6d3}summary{cursor:pointer}@media(max-width:720px){.grid{grid-template-columns:1fr}article{padding:16px}button{font-size:14px}}
+.rule{display:grid;grid-template-columns:90px 160px 1fr;align-items:center;gap:12px;margin:6px 0}.rule input{margin:0;min-width:0}.rule input:disabled{opacity:.35}select{font:inherit;color:#fff;background:#10151c;border:1px solid #394451;border-radius:8px;padding:10px}#panel{background:#1a2028;padding:15px 20px;border-radius:14px;margin:18px 0}#panel summary{color:#7ce6c4;font-weight:600}@media(max-width:600px){.rule{grid-template-columns:1fr 2fr}.rule input{grid-column:1/-1}}
+</style>
+<main><header><strong><img src="../desktop/assets/oopsieveil.svg" width="34" height="34" alt=""> OopsieVeil</strong><small>LOKALE DEMO · OFFLINE</small></header>
+<h1>Was bleibt sichtbar?</h1>
+<p>Teste die Maskierung mit erfundenen Daten. Nur die Vorschau ist maskiert. Gib keine echten Zugangsdaten ein.</p>
+<details id="panel" open><summary>Ersatz pro Kategorie</summary><div id="rules"></div>
+<p>Eigene Werte gelten bis zum Neuladen. Für Passwort und Wallet sind nur kurze Demo-Namen erlaubt (A–Z, 0–9 und Bindestrich). Leere oder ungültige Werte ergeben Platzhalter.</p>
+<button id="reroll">Zufallswerte neu würfeln</button></details><nav><button aria-pressed="true">Browser</button><button>Desktop-App</button><button>Mail-Popup</button><button>Freitext</button></nav>
+<div class="top"><button id="roll">↻ Neue Testdaten</button><span id="count" aria-live="polite"></span></div>
+<p id="note"></p>
+<div class="grid"><article><span class="tag">01 / TESTQUELLE</span><h2 id="title"></h2><div id="source"></div></article>
+<article><small>02 / MASKIERTE VORSCHAU</small><h2>So sieht die Ausgabe aus</h2><div id="result"></div></article></div>
+<footer><span id="tests">Selbsttest ausstehend</span><details><summary>Wie funktioniert die Demo?</summary><p>Die Vorschau prüft zuerst Feldtyp, Autovervollständigung, Schutzstatus und Beschriftung. Sonst sucht sie im Text nach E-Mail-Adressen, IP-Adressen und Ethereum-Adressmustern. Ein unbekanntes Feld mit einem beliebigen Passwort kann unerkannt bleiben. Die Desktop-App und die Benachrichtigung sind Nachbildungen. Die Seite hat keinen Zugriff auf andere Fenster. Die Regeln laufen hier in JavaScript, unabhängig vom Rust-Prototyp.</p></details></footer></main>
+<script>
+'use strict';
+const el=id=>document.getElementById(id);
+const buttons=[...document.querySelectorAll('nav button')];
+const rand=n=>Math.floor(Math.random()*n);
+const hex=n=>Array.from({length:n},()=>rand(16).toString(16)).join('');
+function fixtures(){
+ const email=['mira','alex','sam','kim'][rand(4)]+rand(999)+'@example.invalid';
+ const ip='192.0.2.'+(1+rand(254)),v6='2001:db8::'+hex(4),wallet='0x'+hex(40),pw='DEMO-'+hex(8)+'!';
+ return [
+ ['Konto anmelden','Ändere die Werte. Auch ein einzelnes Zeichen im E-Mail-Feld bleibt verdeckt.',[
+ ['Konto',email,'email'],['Zugang',pw,'password'],['E-Mail bestätigen','m'],['Anzeigename','Testperson '+rand(100)]]],
+ ['Verbindung einrichten','Simulierte App mit einem geschützten Feld und einer Netzwerkadresse ohne Typangabe.',[
+ ['Profil','Studio '+rand(9)],['Server',ip+':443'],['Zugangscode',pw,'text','',true],['Empfänger',wallet],['Netzwerk',v6]]],
+ ['Neue Nachricht','Eine nachgebildete Mail-Benachrichtigung mit wechselndem Absender und Nachrichtentext.',[
+ ['Von','Test Team <'+email+'>'],['Betreff','Neue Anmeldung'],['Nachricht','Verbindung von '+ip+' über '+v6+'.'],['Status','Gerade eben']]],
+ ['Eigene Testfälle','Probiere eine unbekannte Beschriftung, mehrere Treffer in einer Zeile oder einen unvollständigen Wert.',[
+ ['Gerät','02:00:00:ab:cd:ef / 01234567-89ab-4cde-8012-3456789abcde'],['Notiz',email+' / '+ip+' / '+wallet],['Passwort bestätigen',pw],['Feld A','xy','text','new-password'],['Kontrolle','Version 1.2.3']]]];
+}
+function ipv6(s){
+ const halves=s.split('::');
+ const groups=halves.flatMap(h=>h?h.split(':'):[]);
+ return groups.every(g=>/^[a-f0-9]{1,4}$/i.test(g)) &&
+   (halves.length===2?groups.length<8:halves.length===1&&groups.length===8);
+}
+const options={
+ 'E-Mail':'studio@example.invalid',Passwort:'Login',IPv4:'203.0.113.8',IPv6:'2001:db8::42',
+ Wallet:'Wallet',MAC:'02:00:00:00:00:01',UUID:'Test-ID-01'
+};
+const rules=new Map();
+function rollAliases(){
+ const aliases={'E-Mail':'demo-'+hex(8)+'@example.invalid',Passwort:'[DEMO-PASSWORT-'+hex(6)+']',
+ IPv4:'198.51.100.'+(1+rand(254)),IPv6:'2001:db8:ffff::'+hex(4),Wallet:'0xDEMO-'+hex(16)+'-INVALID',
+ MAC:'02:00:00:'+hex(2)+':'+hex(2)+':'+hex(2),UUID:'00000000-0000-4000-8000-'+hex(12)};
+ for(const [name,r] of rules)r.alias=aliases[name];
+}
+function replacement(k,source){
+ const r=rules.get(k),fallback='['+k+']';
+ if(!r||r.mode.selectedIndex===0)return fallback;
+ let result=r.alias;
+ if(r.mode.selectedIndex===2){
+   result=r.input.value.trim();
+   if(!result||result.length>32)return fallback;
+   if(k==='Wallet'||k==='Passwort'){
+     if(!/^[a-z0-9-]{1,20}$/i.test(result))return fallback;
+     result='[DEMO-'+result+']';
+   }
+ }
+ return result===source?fallback:result;
+}
+function setupRules(){
+ for(const [name,initial] of Object.entries(options)){
+  const line=node('div',el('rules'),'','rule');
+  node('span',line,name);
+  const mode=node('select',line,'');
+  mode.setAttribute('aria-label','Modus für '+name);
+  for(const item of ['Platzhalter','Zufall','Eigener Wert'])node('option',mode,item);
+  const input=node('input',line,'');
+  input.setAttribute('aria-label','Ersatz für '+name);
+  input.autocomplete='off';input.value=initial;input.disabled=true;
+  input.maxLength=['Wallet','Passwort'].includes(name)?20:32;
+  mode.onchange=()=>{input.disabled=mode.selectedIndex!==2;update()};
+  input.oninput=update;
+  rules.set(name,{mode,input});
+ }
+ rollAliases();
+ el('reroll').onclick=()=>{rollAliases();update()};
+}
+function mask({type='',auto='',label='',protectedField=false,value}){
+ const hints=[[type,'Feldtyp'],[auto,'Autovervollständigung'],[label,'Beschriftung']];
+ if(protectedField)return [replacement('Passwort',value),'Schutzstatus'];
+ for(const [pattern,name] of [[/\b(password|passwort|passphrase|pwd)\b/i,'Passwort'],[/\b(e-?mail|mail)(adresse)?\b/i,'E-Mail'],[/\bwallet(address|adresse)?\b/i,'Wallet']]){
+   for(const [hint,why] of hints)if(pattern.test(hint))return [replacement(name,value),why];
+ }
+ const kinds=new Set();
+ function hide(k,original){kinds.add(k);return replacement(k,original)}
+ const text=value.replace(/[^\s<>(),;"\[\]]+/gu,token=>{
+   const v=token.replace(/[.!?]+$/,'');
+   const end=token.slice(v.length);
+   if(/.+@[\p{L}\d-]+(?:\.[\p{L}\d-]+)+/u.test(v))return hide('E-Mail',v)+end;
+   if(/0x[a-f0-9]{40}/i.test(v))return hide('Wallet',v)+end;
+   if(/^(?:[a-f0-9]{2}:){5}[a-f0-9]{2}$/i.test(v)||/^(?:[a-f0-9]{2}-){5}[a-f0-9]{2}$/i.test(v))return hide('MAC',v)+end;
+   if(/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(v))return hide('UUID',v)+end;
+   if(ipv6(v))return hide('IPv6',v)+end;
+   return token.replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b(?::\d{1,5})?/g,m=>
+     m.split(':')[0].split('.').every(x=>Number(x)<=255)?hide('IPv4',m):m);
+ });
+ return [text,kinds.size?'Inhalt · '+[...kinds].join(', '):''];
+}
+let page=0;
+function node(tag,parent,text,cls){
+ const n=document.createElement(tag);n.textContent=text;n.className=cls||'';parent.append(n);return n;
+}
+function update(){
+ el('result').replaceChildren();let hits=0;
+ const fields=el('source').querySelectorAll('input');
+ for(const f of fields){
+  const label=f.labels[0].textContent;
+  const [text,why]=mask({type:f.type,auto:f.autocomplete,label,protectedField:f.dataset.protected==='true',value:f.value});
+  const item=node('div',el('result'),label,'item');
+  node('div',item,text||'—',why?'line hit':'line');
+  node('div',item,why||'Kein Treffer','why');
+  if(why)hits++;
+ }
+ el('count').textContent=hits+' von '+fields.length+' Feldern maskiert';
+}
+function render(){
+ buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(page===i)));
+ const [title,note,rows]=fixtures()[page];
+ el('title').textContent=title;el('note').textContent=note;el('source').replaceChildren();
+ for(const [name,value,type='text',auto='off',secure=false] of rows){
+   const label=node('label',el('source'),name);
+   const f=node('input',label,'');
+   f.type=type;f.autocomplete=auto;f.spellcheck=false;f.dataset.protected=String(secure);
+   f.value=value;f.readOnly=page===2;f.addEventListener('input',update);
+ }
+ update();
+}
+buttons.forEach((b,i)=>b.onclick=()=>{page=i;render()});
+el('roll').onclick=render;
+setupRules();
+const cases=[
+ [{value:'02:00:00:ab:cd:ef'},'[MAC]'],
+ [{value:'01234567-89ab-4cde-8012-3456789abcde'},'[UUID]'],
+ [{type:'password',value:'a b'},'[Passwort]'],
+ [{auto:'new-password',value:'x'},'[Passwort]'],
+ [{protectedField:true,value:'x'},'[Passwort]'],
+ [{type:'email',value:'a'},'[E-Mail]'],
+ [{label:'E-Mail bestätigen',value:'a'},'[E-Mail]'],
+ [{label:'Passwort',value:'a@example.invalid'},'[Passwort]'],
+ [{value:'Von <m@example.invalid>'},'Von <[E-Mail]>'],
+ [{value:'192.0.2.3:80 / 2001:db8::1.'},'[IPv4] / [IPv6].'],
+ [{value:'0x'+'ab'.repeat(20)},'[Wallet]'],
+ [{value:'256.1.1.1'},'256.1.1.1'],
+ [{value:'Version 1.2.3'},'Version 1.2.3'],
+ [{value:'::1'},'[IPv6]']
+];
+let passed=cases.filter(([data,expected])=>mask(data)[0]===expected).length;
+let total=cases.length;
+for(const [name,r] of rules){
+ const sample='synthetic';
+ r.mode.selectedIndex=1;
+ if(replacement(name,sample)===r.alias&&r.alias!==sample)passed++;
+ r.mode.selectedIndex=2;
+ if(replacement(name,sample).includes(r.input.value))passed++;
+ const saved=r.input.value;
+ r.input.value='';
+ if(replacement(name,sample)==='['+name+']')passed++;
+ r.input.value=saved;r.mode.selectedIndex=0;
+ total+=3;
+}
+el('tests').textContent=passed+' / '+total+' Regeltests bestanden';
+if(passed!==total)el('tests').style.color='#ff997f';
+render();
+</script></html>

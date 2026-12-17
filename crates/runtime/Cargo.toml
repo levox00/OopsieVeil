@@ -1,0 +1,13 @@
+[package]
+name = "veil-runtime"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+veil-bridge = { path = "../bridge" }
+oopsieveil-detect = { path = "../detect" }
+oopsieveil-redact = { path = "../redact" }
